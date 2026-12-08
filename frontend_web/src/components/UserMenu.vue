@@ -24,6 +24,7 @@
         <!-- ⚠️ 「设置」只给 admin (2026-10-28) —— 设置页整个是 adminOnly.
              非管理员进来既改不了, 又是一堆只读项, 纯干扰. 路由守卫也会拦一道
              (手敲地址 / 旧书签都进不去) —— 这里是把**入口**藏掉. -->
+        <el-dropdown-item command="guide">指南与反馈</el-dropdown-item>
         <el-dropdown-item v-if="loggedIn" divided command="profile">个人中心</el-dropdown-item>
         <el-dropdown-item v-if="loggedIn && isAdmin" command="settings">设置</el-dropdown-item>
         <el-dropdown-item v-if="loggedIn" command="logout">退出登录</el-dropdown-item>
@@ -63,7 +64,7 @@ function roleText(r?: string) {
 }
 
 /**
- * 下拉里只留"身份 + 设置 + 退出登录"三件事 (2026-10-25).
+ * 下拉里只留"身份 + 指南与反馈 + 设置 + 退出登录"四件事 (2026-10-25).
  *
  * 删掉的两个都是**死路**, 点了只会弹一句话:
  *   · 「能力注册 (admin)」→ 只弹一句"这个功能以后才有", 什么都没发生
@@ -74,7 +75,9 @@ function roleText(r?: string) {
  * 未登录时菜单只剩「登录」一条 (2026-10-25 补) —— 详见模板里的注释.
  */
 function onCommand(cmd: string) {
-  if (cmd === 'logout') {
+  if (cmd === 'guide') {
+    router.push('/guide');
+  } else if (cmd === 'logout') {
     userStore.logout();
     ElMessage.success('已退出登录');
     router.push('/login');

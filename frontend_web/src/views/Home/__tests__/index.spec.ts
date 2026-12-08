@@ -199,6 +199,21 @@ describe('首页 · 能力墙', () => {
     w.unmount();
   });
 
+  it('搜不到时给出下一步入口, 而不是死路', async () => {
+    const { w } = await mountHome();
+    await w.find('.search input').setValue('不存在的关键词');
+    const state = w.find('.state');
+    expect(state.text()).toContain('扩展库');
+    expect(state.text()).toContain('知识库');
+    expect(state.text()).toContain('软件库');
+    expect(state.text()).toContain('代码检视');
+
+    const ext = state.findAll('button').find((b) => b.text().includes('扩展库'))!;
+    await ext.trigger('click');
+    expect(pushSpy).toHaveBeenCalledWith({ name: 'extensions' });
+    w.unmount();
+  });
+
   it('状态筛选: 只看规划中', async () => {
     const { w } = await mountHome();
     await w.find('.status-sel').setValue('planned');

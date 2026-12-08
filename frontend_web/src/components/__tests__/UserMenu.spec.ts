@@ -8,7 +8,7 @@
  *       (顶栏那颗太阳就在旁边, 这条是纯废话)
  *   死路菜单项比没有更糟 —— 用户以为有功能, 点一下才发现是空头支票.
  *
- * 所以下拉现在只留三件事: 身份 → 设置 → 退出登录.
+ * 所以下拉现在只留四件事: 身份 → 指南与反馈 → 设置 → 退出登录.
  *
  * ⚠️ 同一天的第二个坑: **未登录时不该显示「退出登录」**.
  *   你本来就没登录, "退出"谁去? 点了还会弹一句假的 "已退出登录".
@@ -101,7 +101,8 @@ describe('用户菜单', () => {
     expect(SRC).not.toContain('点顶栏');
   });
 
-  it('模板里三条命令都还在 (状态决定显示哪几条)', () => {
+  it('模板里四条命令都还在 (状态决定显示哪几条)', () => {
+    expect(TPL).toContain('command="guide"');
     expect(TPL).toContain('command="settings"');
     expect(TPL).toContain('command="logout"');
     expect(TPL).toContain('command="login"');
@@ -118,7 +119,7 @@ describe('用户菜单 · 登录态', () => {
   it('已登录: 个人中心 + 退出登录, 没有「登录」', async () => {
     const { w } = await mountMenu({ loggedIn: true });
     // ⚠️ 普通账号看不到「设置」 (设置页 adminOnly, 2026-10-28)
-    expect(commands(w)).toEqual(['profile', 'logout']);
+    expect(commands(w)).toEqual(['guide', 'profile', 'logout']);
     expect(w.text()).toContain('个人中心');
     expect(w.text()).toContain('tester');
     expect(w.text()).toContain('测试工程师');
@@ -152,14 +153,14 @@ describe('用户菜单 · 登录态', () => {
   //    (以前是"能进但改不了", 现在根本进不去 —— 路由守卫也会拦一道)
   it('已登录 (非 admin): 菜单里**没有**「设置」', async () => {
     const { w } = await mountMenu({ loggedIn: true, role: 'tester' });
-    expect(commands(w)).toEqual(['profile', 'logout']);
+    expect(commands(w)).toEqual(['guide', 'profile', 'logout']);
     expect(w.text()).not.toContain('设置');
     w.unmount();
   });
 
   it('已登录 (只读角色): 菜单里**没有**「设置」', async () => {
     const { w } = await mountMenu({ loggedIn: true, role: 'viewer' });
-    expect(commands(w)).toEqual(['profile', 'logout']);
+    expect(commands(w)).toEqual(['guide', 'profile', 'logout']);
     w.unmount();
   });
 });
@@ -167,7 +168,7 @@ describe('用户菜单 · 登录态', () => {
 describe('用户菜单 · 未登录', () => {
   it('未登录: 只剩「登录」, 不显示「退出登录」和「设置」', async () => {
     const { w } = await mountMenu();
-    expect(commands(w)).toEqual(['login']);
+    expect(commands(w)).toEqual(['guide', 'login']);
     expect(w.text()).not.toContain('退出登录');
     expect(w.text()).not.toContain('设置');
     w.unmount();
@@ -191,12 +192,12 @@ describe('用户菜单 · 未登录', () => {
 
   it('登录成功后菜单自动变成 退出登录 (普通账号)', async () => {
     const { w, userStore } = await mountMenu();
-    expect(commands(w)).toEqual(['login']);
+    expect(commands(w)).toEqual(['guide', 'login']);
     userStore.token = 'test-token';
     userStore.user = { id: 1, username: 'tester', role: 'tester' } as any;
     await w.vm.$nextTick();
     // ⚠️ 普通账号看不到「设置」 (设置页 adminOnly)
-    expect(commands(w)).toEqual(['profile', 'logout']);
+    expect(commands(w)).toEqual(['guide', 'profile', 'logout']);
     w.unmount();
   });
 
@@ -205,7 +206,14 @@ describe('用户菜单 · 未登录', () => {
     userStore.token = 'test-token';
     userStore.user = { id: 1, username: 'admin', role: 'admin' } as any;
     await w.vm.$nextTick();
-    expect(commands(w)).toEqual(['profile', 'settings', 'logout']);
+    expect(commands(w)).toEqual(['guide', 'profile', 'settings', 'logout']);
+    w.unmount();
+  });
+
+  it('任意登录态都能从菜单打开指南与反馈', async () => {
+    const { w } = await mountMenu({ loggedIn: true });
+    await clickItem(w, 'guide');
+    expect(pushMock).toHaveBeenCalledWith('/guide');
     w.unmount();
   });
 });

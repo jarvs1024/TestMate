@@ -144,7 +144,18 @@
       <!-- ⚠️ 权限声明的独立区块仍然没有 (2026-10-24): 上传表单里已经不让填了,
            留着只会显示"没填"却像是"确认不需要".
            ⚠️ 安装步骤区块 2026-11-15 下线 —— 顶部安装引导已覆盖 (导入压缩包 / 手动解压),
-              下方再列一遍是重复信息; 表单也不再采集. -->
+              下方再列一遍是重复信息; 表单也不再采集.
+           安装后验证保留 —— 装完怎么确认可用, 顶部引导没有覆盖. -->
+
+      <div class="ad-block">
+        <div class="ad-block-h">✅ 安装后验证</div>
+        <ol class="ad-steps">
+          <li v-for="(s, i) in verifySteps" :key="i">{{ s }}</li>
+        </ol>
+        <p class="ad-verify-hint">
+          不确定装没装好？<router-link to="/guide">查看指南与反馈</router-link>
+        </p>
+      </div>
 
       <div class="ad-tags">
         <span v-for="t in item.tags" :key="t" class="tag">#{{ t }}</span>
@@ -843,6 +854,25 @@ async function removeReply(root: AssetComment, r: AssetComment) {
   }
 }
 
+/** 安装后验证 —— 不同形态的"怎么算装好了"不一样 */
+const verifySteps = computed(() => {
+  const it = props.item;
+  if (!it) return [];
+  if (it.kind === 'mcp') {
+    return [
+      'MCP 配置已复制到 Agent',
+      it.builtin ? '配置里的 <你的API Token> 已替换成真实 token' : '连接器配置已加入 Agent 的 MCP 配置',
+      '在 Agent 中确认连接器已连接',
+      '先用一个只读工具调用验证返回的数据范围',
+    ];
+  }
+  return [
+    '安装包已下载并导入 Agent',
+    it.kind === 'skill' ? '在 Agent 中确认技能已出现' : '在 Agent 中确认插件已出现',
+    '用一个低风险小任务验证输出',
+  ];
+});
+
 /** 待下架审核时的提示 —— 管理员看到的是"等你拍板", 作者看到的是"等管理员确认" */
 const unpublishPendingText = computed(() => {
   const it = props.item;
@@ -1254,17 +1284,14 @@ async function doSubmit() {
 
 /* 推荐问法 —— 每条一行, 可一键复制 */
 .ad-prompt-tip { margin: 0 0 6px; font-size: 11px; color: var(--ink-500); }
-.ad-prompt {
-  display: flex; gap: 8px; align-items: center;
-  padding: 6px 8px 6px 10px; border-radius: var(--radius-sm);
-  background: var(--surface-sunken); border: 1px solid var(--border);
-  font-size: 12.5px; line-height: 1.55; color: var(--ink-700);
-}
 .ad-prompt + .ad-prompt { margin-top: 5px; }
 .ad-prompt .pr-ic { flex-shrink: 0; font-size: 12px; }
 .ad-prompt .pr-text { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
 .ad-prompt button { flex-shrink: 0; }
-
+.ad-steps li { margin-bottom: 3px; }
+.ad-verify-hint { margin: 8px 0 0; font-size: 11.5px; color: var(--ink-500); }
+.ad-verify-hint a { color: var(--primary); text-decoration: none; }
+.ad-verify-hint a:hover { text-decoration: underline; }
 .ad-loading { font-size: 11px; color: var(--ink-500); font-weight: 400; }
 
 /* 文档正文 — 内容已由 DOMPurify 消毒 */

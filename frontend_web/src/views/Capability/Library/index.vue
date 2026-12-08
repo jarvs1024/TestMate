@@ -83,6 +83,26 @@
         </div>
       </div>
 
+      <!-- 空知识库: 别只留一句「暂无数据集」—— 先解释三段关系, 再给三步开始 -->
+      <div v-if="datasets.length === 0 && !loading && !dsError" class="kb-empty-guide">
+        <div class="keg-main">
+          <span class="keg-ic">📚</span>
+          <div>
+            <b>先建一个数据集，把资料变成可检索的知识</b>
+            <p>数据集 / 文档 / 分段：数据集是一类主题，文档是原始资料，分段是检索时真正被匹配的最小单位。</p>
+          </div>
+        </div>
+        <ol class="keg-steps">
+          <li><b>新建数据集</b><span>一个产品、项目或主题一个库</span></li>
+          <li><b>上传 1–3 份文档</b><span>先小批量验证，别一次灌太多</span></li>
+          <li><b>等解析完成再检索</b><span>解析完成后用文件名搜索或知识检索验证</span></li>
+        </ol>
+        <div class="keg-act">
+          <button v-if="canWrite" class="mini-btn primary" @click="openCreate">新建第一个数据集</button>
+          <span v-else>当前账号只读，请让测试工程师或管理员先建库。</span>
+        </div>
+      </div>
+
       <!-- 搜索结果区 —— 有搜索词才出现, 直接落在「数据集」这个卡片里 -->
       <div v-if="docSearchError" class="empty err">
         搜索失败：{{ docSearchError }}
@@ -1998,6 +2018,36 @@ h2 { font-size: 15px; font-weight: 700; margin: 0 0 14px; color: var(--ink-900);
 /* 数据集表 */
 .ds-hd { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .ds-hd h2 { margin: 0; }
+
+/* 空知识库上手引导 */
+.kb-empty-guide {
+  margin: 0 0 14px;
+  padding: 15px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface-sunken);
+}
+.keg-main { display: flex; gap: 11px; align-items: flex-start; }
+.keg-ic {
+  width: 34px; height: 34px; border-radius: 10px;
+  display: grid; place-items: center; flex-shrink: 0;
+  background: var(--primary-soft); font-size: 17px;
+}
+.keg-main b { display: block; color: var(--ink-900); font-size: 13.5px; }
+.keg-main p { margin: 4px 0 0; color: var(--ink-500); font-size: 12px; line-height: 1.6; }
+.keg-steps {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px; margin: 12px 0 0; padding: 0; list-style: none;
+}
+.keg-steps li {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 9px 10px; border: 1px solid var(--border);
+  border-radius: 9px; background: var(--surface);
+}
+.keg-steps b { color: var(--ink-700); font-size: 12px; }
+.keg-steps span { color: var(--ink-500); font-size: 11.5px; line-height: 1.5; }
+.keg-act { display: flex; align-items: center; gap: 9px; margin-top: 11px; }
+.keg-act span { color: var(--ink-500); font-size: 12px; }
 .reload { background: transparent; border: 1px solid var(--border); padding: 4px 10px; border-radius: 6px; color: var(--ink-700); font-size: 11.5px; cursor: pointer; font-family: inherit; }
 .reload:hover { border-color: var(--primary); color: var(--primary); }
 .reload:disabled { opacity: 0.5; }

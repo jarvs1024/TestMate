@@ -13,12 +13,14 @@
         </div>
       </main>
     </div>
+    <GuideFab />
   </div>
 </template>
 
 <script setup lang="ts">
 import AppHeader from '@/components/AppHeader.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
+import GuideFab from '@/components/GuideFab.vue';
 </script>
 
 <style scoped>

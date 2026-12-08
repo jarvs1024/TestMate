@@ -489,6 +489,18 @@
           </div>
         </section>
 
+        <!-- 💬 指南反馈 —— 来自 /guide 页底部的"分享用法 / 不同情况 / 提建议" -->
+        <section v-if="activeTop === 'sec-feedback'" :id="'sec-feedback'" class="card grp">
+          <h2>
+            <span>💬 指南反馈</span>
+          </h2>
+          <div class="hint">
+            💡 来自指南与反馈页底部的「分享我的用法 / 我遇到了不同情况 / 提个建议」。
+            处理完点「标记已处理」；列表可按类型筛选，默认只看待处理。
+          </div>
+          <GuideFeedbackPanel @loaded="onFeedbackLoaded" />
+        </section>
+
         <!-- 👥 用户管理 (仅 admin) —— 账号必须在这里建出来才能登录 -->
         <!-- ⚠️ 取不到账号列表 ≠ 一个账号都没有 —— 错误由 UserManage 自己显示 (带重试) -->
         <UserManage v-if="activeTop === 'sec-users'" :users="users" :error="usersError" @changed="loadUsers" />
@@ -508,6 +520,7 @@ import { listUsers, type ManagedUser } from '@/api/users';
 import SettingRow from './components/SettingRow.vue';
 import UserManage from './components/UserManage.vue';
 import KbSpaces from './components/KbSpaces.vue';
+import GuideFeedbackPanel from './components/GuideFeedbackPanel.vue';
 import { useUserStore } from '@/stores/user';
 import { errorDetail, errorStatus, httpErrorText } from '@/utils/httpError';
 import { parseApiTime } from '@/utils/format';
@@ -570,6 +583,12 @@ const testResults = reactive<Record<string, TestResult | null>>({});
 const activeTop = ref<string>('sec-capability');
 const activeSub = ref<string>('sec-asset');
 const activeSub2 = ref<string>('sec-asset-ext');
+
+// 指南反馈的待处理数 —— 面板加载后回填到目录上; 没打开过面板就不显示数字
+const feedbackPending = ref<number | undefined>(undefined);
+function onFeedbackLoaded(p: { total: number; pending: number }) {
+  feedbackPending.value = p.pending;
+}
 
 // ===== 按 category 拆分 (后端 schema 是单一来源) =====
 const searchItems = computed(() => itemsByCategory('search'));
@@ -790,7 +809,7 @@ function itemsByCategory(cat: string): SettingItem[] {
 // ⚠️ TocItem 自己也能有 children —— 目录是**三层**的:
 //   能力墙 → 资产 → 扩展
 //   (第一层 children 是能力角色, 第二层 children 是该角色下的具体能力)
-interface TocItem { id: string; label: string; count: number; children?: TocItem[] }
+interface TocItem { id: string; label: string; count?: number; children?: TocItem[] }
 interface TocSection { id: string; icon: string; label: string; count?: number; children: TocItem[] }
 
 // ⚠️ 「👥 用户」只在 admin 的目录里出现 —— 非 admin 连目录项都看不到
@@ -835,6 +854,7 @@ const sections = computed<TocSection[]>(() => {
   },
   { id: 'sec-general',      icon: '⚙️', label: '通用',   count: generalItems.value.length, children: [] },
   { id: 'sec-notification', icon: '🔔', label: '通知',   count: notificationItems.value.length, children: [] },
+  { id: 'sec-feedback',     icon: '💬', label: '指南反馈', count: feedbackPending.value, children: [] },
   ];
   if (isAdmin.value) {
     list.push({ id: 'sec-users', icon: '👥', label: '用户', count: users.value.length, children: [] });

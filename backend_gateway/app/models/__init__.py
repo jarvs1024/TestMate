@@ -43,3 +43,7 @@ from app.models.integration import IntegrationCredential  # noqa: F401
 # 站内通知 (评论/回复) —— 与钉钉回执的 AssetNotification 是两回事.
 # ⚠️ 同上: 必须在这里导出, 否则建表时漏掉这张表.
 from app.models.notification import UserNotification  # noqa: F401
+
+# 使用指南反馈 (分享用法 / 不同情况 / 提建议).
+# ⚠️ 同上: 必须在这里导出, 否则建表时漏掉这张表.
+from app.models.feedback import GuideFeedback  # noqa: F401
