@@ -266,6 +266,21 @@ export async function listMrs(params: { limit?: number; offset?: number; project
 export async function getTimeline(projectId: number, mrId: number, opts: SilentOpt = {}): Promise<TimelineResp> {
   return (await request.get(`/review-agent/mrs/${projectId}/${mrId}/timeline`, { silent: opts.silent })) as TimelineResp;
 }
+
+export interface RetryRunResp {
+  enqueued: boolean;
+  command: string;
+  job_ids: string[];
+}
+
+/** 人工重跑一次失败的 run (按 MR 当前 HEAD 执行, 不是重放旧 commit). 需登录. */
+export async function retryRun(
+  projectId: number,
+  mrId: number,
+  body: { command: string; run_id?: number },
+): Promise<RetryRunResp> {
+  return (await request.post(`/review-agent/mrs/${projectId}/${mrId}/retry`, body)) as RetryRunResp;
+}
 export async function getSeverity(since?: string, opts: SilentOpt = {}): Promise<SeverityBucket[]> {
   return ((await request.get('/review-agent/metrics/severity', {
     params: since ? { since } : {},

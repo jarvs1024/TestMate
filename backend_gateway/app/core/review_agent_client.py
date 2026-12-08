@@ -91,6 +91,55 @@ async def _get(path: str, params: dict[str, Any] | None = None) -> Any:
         raise RuntimeError(f"review-agent 返回非 JSON: {e}; body={r.text[:200]}")
 
 
+class ReviewAgentHTTPError(RuntimeError):
+    """ReviewAgent 返回 4xx/5xx 时抛出, 带上游状态码供 API 层原样映射."""
+
+    def __init__(self, message: str, status_code: int):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+async def _post(path: str, payload: dict[str, Any]) -> Any:
+    base, _ = await _config()
+    url = f"{base}/api/v1/telemetry{path}"
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            r = await client.post(url, headers=await _headers(), json=payload)
+    except Exception as e:
+        raise RuntimeError(f"review-agent 不可达 ({base}): {type(e).__name__}: {e}")
+    if r.status_code >= 400:
+        msg = ""
+        try:
+            msg = str((r.json() or {}).get("detail") or "")
+        except Exception:
+            pass
+        msg = msg or (r.text[:300] if r.text else "")
+        raise ReviewAgentHTTPError(
+            f"review-agent HTTP {r.status_code}: {msg}", r.status_code
+        )
+    try:
+        return r.json()
+    except Exception as e:
+        raise RuntimeError(f"review-agent 返回非 JSON: {e}; body={r.text[:200]}")
+
+
+async def retry_run(
+    project_id: int,
+    mr_iid: int,
+    *,
+    command: str,
+    run_id: int | None = None,
+    actor_username: str | None = None,
+) -> dict[str, Any]:
+    """人工重跑一次失败的评审命令 (按 MR 当前 HEAD, 不重放旧 commit)."""
+    payload: dict[str, Any] = {"command": command}
+    if run_id is not None:
+        payload["run_id"] = run_id
+    if actor_username:
+        payload["actor_username"] = actor_username
+    return await _post(f"/mrs/{project_id}/{mr_iid}/retry", payload)
+
+
 # ===== pr-agent 字段兼容的 mapping 层 =====
 
 def _v2_state(db_state: str | None, last_review_at: str | None) -> str:

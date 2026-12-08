@@ -9,8 +9,9 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 
-from app.api.auth import get_optional_user
+from app.api.auth import get_current_user, get_optional_user
 from app.core import review_agent_client
 from app.models.user import User
 
@@ -146,6 +147,38 @@ async def mr_stats(
         raise HTTPException(status_code=503, detail="代码检视后端（ReviewAgent）未配置")
     try:
         return await review_agent_client.mr_stats(project_id, mr_id)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+class RetryRunIn(BaseModel):
+    command: str
+    run_id: Optional[int] = None
+
+
+@router.post("/mrs/{project_id}/{mr_id}/retry")
+async def retry_mr_run(
+    project_id: int,
+    mr_id: int,
+    body: RetryRunIn,
+    user: User = Depends(get_current_user),
+) -> dict:
+    """人工重跑失败的评审命令. 写操作, 必须登录 (看板只读接口才允许匿名)."""
+    if body.command not in ("describe", "improve"):
+        raise HTTPException(status_code=400, detail=f"不支持的 command: {body.command}")
+    if not await review_agent_client.is_configured():
+        raise HTTPException(status_code=503, detail="代码检视后端（ReviewAgent）未配置")
+    try:
+        return await review_agent_client.retry_run(
+            project_id, mr_id,
+            command=body.command,
+            run_id=body.run_id,
+            actor_username=user.username,
+        )
+    except review_agent_client.ReviewAgentHTTPError as e:
+        if 400 <= e.status_code < 500:
+            raise HTTPException(status_code=e.status_code, detail=str(e))
+        raise HTTPException(status_code=502, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=str(e))
 

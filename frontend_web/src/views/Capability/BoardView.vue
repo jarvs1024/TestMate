@@ -485,6 +485,13 @@
             <span v-if="r.llm_provider" class="llm-chip mono small" :title="`LLM provider: ${r.llm_provider}`">{{ llmProviderIcon(r.llm_provider) }} {{ r.llm_provider }}</span>
             <span v-if="r.total_tokens != null && r.total_tokens > 0" class="mono small tokens" :title="`本次消耗 token: ${r.total_tokens}`">{{ r.total_tokens }} tok</span>
             <ErrorView v-if="r.error" :raw="r.error" class="run-err" />
+            <button
+              v-if="r.status === 'failed' && userStore.isLoggedIn"
+              class="retry-btn"
+              type="button"
+              :disabled="retryingRunId === String(r.run_id)"
+              title="按 MR 当前 HEAD 重新执行这条命令"
+              @click="retryFailedRun(r)">重试</button>
           </div>
         </div>
 
@@ -632,12 +639,12 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   getHealth, getOverview, getRules, getAuthors, listMrs, getTimeline, getSeverity, getDismissalsByRule,
-  getWeeklyReports, getWeeklyReport,
+  getWeeklyReports, getWeeklyReport, retryRun,
   type OverviewResp, type RuleStat, type AuthorStat, type MrRow, type MrRun, type MrListResp, type TimelineResp, type HealthResp,
-  type SeverityBucket, type DismissalsByRuleItem, type SuggestionRow, type ActionRow,
+  type SeverityBucket, type DismissalsByRuleItem, type SuggestionRow, type ActionRow, type RunRow,
   type WeeklyReport, type WeeklyReportListItem,
 } from '@/api/reviewagent';
 import ErrorView from '@/components/ErrorView.vue';
@@ -645,6 +652,9 @@ import CapabilityShell from '@/components/CapabilityShell.vue';
 import { fmtIso, fmtPct, fmtMs } from '@/utils/format';
 import { clusterRules, sortRulesByCited } from '@/utils/ruleCluster';
 import { errorDetail, errorStatus, httpErrorText } from '@/utils/httpError';
+import { useUserStore } from '@/stores/user';
+
+const userStore = useUserStore();
 const loading = ref(false);
 const loadError = ref('');
 const health = ref<HealthResp | null>(null);
@@ -1199,6 +1209,38 @@ function stateCls(s?: string): string {
 }
 function runCls(s: string): string {
   return s === 'success' ? 'b-ok' : s === 'failed' ? 'b-err' : s === 'empty' ? 'b-mute' : 'b-info';
+}
+
+// 运行历史「重试」: 只对 failed 的 run 出现; 请求进行中按 run_id 置灰防连点.
+const retryingRunId = ref<string | null>(null);
+async function retryFailedRun(r: RunRow) {
+  const mr = timeline.value?.mr;
+  if (!mr) return;
+  try {
+    await ElMessageBox.confirm(
+      `将按该 MR 当前 HEAD 重新执行「${r.command}」评审，失败记录会保留。是否继续？`,
+      '重试评审',
+      { type: 'warning', confirmButtonText: '重试', cancelButtonText: '取消' },
+    );
+  } catch {
+    return;
+  }
+  const rid = String(r.run_id);
+  retryingRunId.value = rid;
+  try {
+    const resp = await retryRun(mr.project_id, mr.mr_id, {
+      command: r.command,
+      run_id: Number(r.run_id),
+    });
+    ElMessage.success(`已重新入队 ${resp.command}${resp.job_ids?.[0] ? `（任务 ${resp.job_ids[0]}）` : ''}`);
+    await refreshTimeline();
+    // worker 通常几秒内才建 run 行; 补一次, 免得要等 15s 慢轮询
+    window.setTimeout(refreshTimeline, 3000);
+  } catch {
+    // 失败提示由 request 拦截器统一弹出
+  } finally {
+    retryingRunId.value = null;
+  }
 }
 /** banner 行的失败 run: 后端按「每个命令各自最近一次」判定 (describe/improve 并行,
  *  后者成功不该盖掉前者的失败); 老数据没有该字段时退回 last_run */
@@ -2054,6 +2096,9 @@ html.dark .b-progress { background: color-mix(in srgb, #FBBF24 22%, transparent)
 .run-row .small { color: var(--ink-500); }
 .run-row .model { color: var(--ink-700); }
 .run-row .err { color: var(--err); }
+.run-row .retry-btn { margin-left: auto; font-size: 11px; line-height: 1.6; padding: 1px 10px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--err) 40%, transparent); background: color-mix(in srgb, var(--err) 8%, transparent); color: var(--err); cursor: pointer; }
+.run-row .retry-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--err) 16%, transparent); }
+.run-row .retry-btn:disabled { opacity: .5; cursor: default; }
 
 .sugs { display: flex; flex-direction: column; gap: 6px; }
 .sug-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 8px 10px; background: var(--surface-sunken); border-radius: 8px; align-items: start; }
