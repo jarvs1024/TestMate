@@ -65,7 +65,10 @@ async function mountDrawer(opts: {
       // ⚠️ 缺省**不传** reviewEnabled —— 测的正是"取不到开关时按开着处理"
       reviewEnabled: opts.reviewEnabled,
     },
-    global: { plugins: [pinia, ElementPlus] },
+    global: {
+      plugins: [pinia, ElementPlus],
+      stubs: { 'router-link': { template: '<a><slot /></a>' } },
+    },
   });
   await flushPromises();
   return w;
@@ -232,6 +235,17 @@ describe('资产详情抽屉 · 适用项目与适用场景', () => {
 
     const plain = await mountDrawer({ it: item({ kind: 'mcp', builtin: false }) });
     expect(plain.findAll('.ins-tip')[0].text()).toContain('连接器是配置型资产');
+  });
+
+  it('安装后验证清单按资产形态区分', async () => {
+    const skill = await mountDrawer({ it: item({ kind: 'skill' }) });
+    expect(skill.text()).toContain('安装后验证');
+    expect(skill.text()).toContain('在 Agent 中确认技能已出现');
+    expect(skill.text()).toContain('用一个低风险小任务验证输出');
+
+    const mcp = await mountDrawer({ it: item({ kind: 'mcp', builtin: true }) });
+    expect(mcp.text()).toContain('在 Agent 中确认连接器已连接');
+    expect(mcp.text()).toContain('只读');
   });
 });
 

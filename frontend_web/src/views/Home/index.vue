@@ -50,7 +50,14 @@
     <div v-else-if="filtered.length === 0" class="state">
       <div class="st-ic">🧭</div>
       <div>没有匹配的能力</div>
-      <div class="st-sub">换个关键词, 或者把筛选切回「全部」</div>
+      <div class="st-sub">换个关键词，或者从这些常用入口继续：</div>
+      <div class="st-jumps">
+        <button class="st-jump" @click="go({ name: 'extensions' })">扩展库</button>
+        <button class="st-jump" @click="go({ name: 'kb-manage' })">知识库</button>
+        <button class="st-jump" @click="go({ name: 'software' })">软件库</button>
+        <button class="st-jump" @click="go({ name: 'code-review' })">代码检视</button>
+        <button class="st-jump" @click="resetSearch">清空搜索</button>
+      </div>
     </div>
     <div v-else class="grid">
       <CapabilityCard v-for="c in filtered" :key="c.code" :capability="c" :meta="metaOf(c)" @open="onOpen" />
@@ -417,6 +424,12 @@ function go(target: { name: string; query?: Record<string, string> }) {
   router.push(target);
 }
 
+function resetSearch() {
+  keyword.value = '';
+  kindFilter.value = 'all';
+  statusFilter.value = '';
+}
+
 /**
  * 点卡片.
  *
@@ -556,6 +569,13 @@ function onOpen(c: Capability) {
 }
 .st-ic { font-size: 32px; opacity: 0.4; }
 .st-sub { font-size: 12px; opacity: 0.8; }
+.st-jumps { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 4px; }
+.st-jump {
+  background: var(--surface); border: 1px solid var(--border); color: var(--ink-700);
+  padding: 5px 12px; border-radius: var(--radius-pill);
+  font-size: 12px; cursor: pointer; font-family: inherit;
+}
+.st-jump:hover { border-color: var(--primary); color: var(--ink-900); }
 /* 加载失败 —— 跟"真的没有能力"必须区分开 */
 .state.err { color: var(--err); border-color: rgba(239, 68, 68, 0.3); }
 .retry-btn {

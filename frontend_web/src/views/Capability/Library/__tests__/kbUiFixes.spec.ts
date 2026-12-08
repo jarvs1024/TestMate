@@ -119,6 +119,19 @@ beforeEach(() => {
 
 // ---------- ① 操作记录分页 ----------
 
+describe('空知识库 · 上手引导', () => {
+  it('没有数据集时给出三步开始路径, 而不是只有「暂无数据集」', async () => {
+    h.listDatasets.mockResolvedValue({ items: [], total: 0 });
+    const w = await mountLib();
+    const guide = w.find('.kb-empty-guide');
+    expect(guide.exists()).toBe(true);
+    expect(guide.text()).toContain('数据集 / 文档 / 分段');
+    expect(guide.text()).toContain('新建数据集');
+    expect(guide.text()).toContain('上传 1–3 份文档');
+    expect(guide.text()).toContain('等解析完成再检索');
+  });
+});
+
 describe('操作记录分页', () => {
   it('admin 看不到分页条 —— 记录少的时候别占地方', async () => {
     userState.user = { role: 'admin', username: 'admin' };

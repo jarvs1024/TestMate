@@ -76,6 +76,19 @@ describe('能力工具函数', () => {
     expect(matchesKeyword(c, '不存在')).toBe(false);
   });
 
+  it('关键词也覆盖「适合 / 不适合」场景, 不只搜名字和摘要', () => {
+    const c = cap({
+      name: '知识库',
+      summary: 'RAG 知识源',
+      tags: [],
+      use_when: '要查协议条款或历史缺陷结论',
+      not_for: '要跑具体测试动作',
+    });
+    expect(matchesKeyword(c, '协议')).toBe(true);
+    expect(matchesKeyword(c, '历史缺陷')).toBe(true);
+    expect(matchesKeyword(c, '测试动作')).toBe(true);
+  });
+
   it('路由解析: page: 前缀走自定义页, 其余走工具型运行页', () => {
     expect(capabilityRouteName(cap({ route: 'page:code-review' }))).toBe('code-review');
     expect(capabilityRouteName(cap({ route: 'page:extensions' }))).toBe('extensions');

@@ -139,6 +139,16 @@
         </ol>
       </div>
 
+      <div class="ad-block">
+        <div class="ad-block-h">✅ 安装后验证</div>
+        <ol class="ad-steps">
+          <li v-for="(s, i) in verifySteps" :key="i">{{ s }}</li>
+        </ol>
+        <p class="ad-verify-hint">
+          不确定装没装好？<router-link to="/guide">查看指南与反馈</router-link>
+        </p>
+      </div>
+
 
       <div class="ad-tags">
         <span v-for="t in item.tags" :key="t" class="tag">#{{ t }}</span>
@@ -458,6 +468,25 @@ const docHtml = computed(() => renderMarkdown(doc.value?.content || ''));
  *    填了这里就显示 (不填就不占位).
  */
 const installStepList = computed(() => (props.item?.install_steps || []).filter(Boolean));
+
+/** 安装后验证 —— 不同形态的"怎么算装好了"不一样 */
+const verifySteps = computed(() => {
+  const it = props.item;
+  if (!it) return [];
+  if (it.kind === 'mcp') {
+    return [
+      'MCP 配置已复制到 Agent',
+      it.builtin ? '配置里的 <你的API Token> 已替换成真实 token' : '连接器配置已加入 Agent 的 MCP 配置',
+      '在 Agent 中确认连接器已连接',
+      '先用一个只读工具调用验证返回的数据范围',
+    ];
+  }
+  return [
+    '安装包已下载并导入 Agent',
+    it.kind === 'skill' ? '在 Agent 中确认技能已出现' : '在 Agent 中确认插件已出现',
+    '用一个低风险小任务验证输出',
+  ];
+});
 
 /** 待下架审核时的提示 —— 管理员看到的是"等你拍板", 作者看到的是"等管理员确认" */
 const unpublishPendingText = computed(() => {
@@ -828,6 +857,9 @@ async function doSubmit() {
   font-size: 12.5px; line-height: 1.7; color: var(--ink-700);
 }
 .ad-steps li { margin-bottom: 3px; }
+.ad-verify-hint { margin: 8px 0 0; font-size: 11.5px; color: var(--ink-500); }
+.ad-verify-hint a { color: var(--primary); text-decoration: none; }
+.ad-verify-hint a:hover { text-decoration: underline; }
 .ad-loading { font-size: 11px; color: var(--ink-500); font-weight: 400; }
 
 /* 文档正文 — 内容已由 DOMPurify 消毒 */

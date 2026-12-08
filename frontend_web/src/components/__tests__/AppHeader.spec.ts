@@ -38,6 +38,7 @@ function makeRouter() {
     routes: [
       { path: '/', name: 'home', component: Stub, meta: { title: '工作台', lede: '测试伙伴能干的活都在这儿' } },
       { path: '/extensions', name: 'extensions', component: Stub, meta: { title: '扩展', lede: '可复用的扩展资产' } },
+      { path: '/guide', name: 'guide', component: Stub, meta: { title: '指南与反馈', lede: '从任务开始的平台指南' } },
     ],
   });
 }
@@ -115,6 +116,12 @@ describe('页头 · 能力身份条', () => {
     const act = w.find('.my-act');
     expect(act.exists()).toBe(true);
     expect(act.classes()).toContain('cap-actions');
+    w.unmount();
+  });
+
+  it('右上角全局操作区不放指南与反馈 (入口在侧栏底部/用户菜单)', async () => {
+    const { w } = await mountHeader('/');
+    expect(w.find('.help-link').exists()).toBe(false);
     w.unmount();
   });
 });

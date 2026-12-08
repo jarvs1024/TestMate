@@ -30,3 +30,7 @@ from app.models.mcp import (  # noqa: F401
 # 下载/复制计数的冷却窗口去重标记.
 # ⚠️ 同上: 必须在这里导出, 否则建表时漏掉这张表.
 from app.models.count import CountMark  # noqa: F401
+
+# 使用指南反馈 (分享用法 / 不同情况 / 提建议).
+# ⚠️ 同上: 必须在这里导出, 否则建表时漏掉这张表.
+from app.models.feedback import GuideFeedback  # noqa: F401

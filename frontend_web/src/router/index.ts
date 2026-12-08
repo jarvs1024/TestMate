@@ -17,6 +17,8 @@ export const routes: RouteRecordRaw[] = [
         // 匿名可读: 首页对未登录用户开放只读 (能看能力清单与角色),
         // 进详情页需要登录 —— 唯一例外是标记 publicRead 的代码检视看板.
         { path: '', name: 'home', meta: { publicRead: true, title: '工作台', lede: '测试伙伴能干的活都在这儿 —— 资产、工具、看板, 点卡片直接进去' }, component: () => import('@/views/Home/index.vue') },
+        // 指南与反馈: 首版骨架 —— 匿名可读, 先解决"从哪开始/这个页面怎么用".
+        { path: 'guide', name: 'guide', meta: { publicRead: true, title: '指南与反馈', lede: '从任务开始的使用路径 —— 能力墙 / 扩展库 / 知识库 / 软件库 / 授权' }, component: () => import('@/views/Guide/index.vue') },
         // 旧地址 (原「智能体广场」): 保留跳转, 免得旧书签 404
         { path: 'plaza', redirect: { name: 'home' } },
 

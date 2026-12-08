@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from app.core.config import settings
 from app.core.logging import setup_logging
 from app.core.security import decode_token
-from app.api import auth, kb, machines, notify, health, agents, settings as settings_api, review_agent, extensions, software, platform
+from app.api import auth, kb, machines, notify, health, agents, settings as settings_api, review_agent, extensions, software, platform, feedback
 from app.api import mcp as mcp_api
 from app.api.agents import seed_agents
 from app.core.settings_store import seed_defaults
@@ -263,6 +263,7 @@ app.include_router(review_agent.router, prefix="/api/v1/review-agent", tags=["re
 app.include_router(extensions.router, prefix="/api/v1/extensions", tags=["extensions"])
 # 软件库 —— 与「扩展」完全分家: 那边真身在 GitLab, 这边真身在服务端磁盘.
 app.include_router(software.router, prefix="/api/v1/software", tags=["software"])
+app.include_router(feedback.router, prefix="/api/v1/feedback", tags=["feedback"])
 app.include_router(mcp_api.router, prefix="/api/v1/mcp", tags=["mcp"])
 app.include_router(oauth_routes.router, tags=["mcp-oauth"])
 app.mount("/mcp", mcp_dispatcher, name="mcp")

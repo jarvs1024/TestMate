@@ -35,6 +35,8 @@ export function matchesKeyword(c: Capability, keyword: string): boolean {
   return (
     c.name.toLowerCase().includes(k) ||
     (c.summary || '').toLowerCase().includes(k) ||
+    (c.use_when || '').toLowerCase().includes(k) ||
+    (c.not_for || '').toLowerCase().includes(k) ||
     (c.tags || []).some((t) => t.toLowerCase().includes(k))
   );
 }
