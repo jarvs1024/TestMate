@@ -24,9 +24,10 @@
         <!-- ⚠️ 「设置」只给 admin (2026-10-28) —— 设置页整个是 adminOnly.
              非管理员进来既改不了, 又是一堆只读项, 纯干扰. 路由守卫也会拦一道
              (手敲地址 / 旧书签都进不去) —— 这里是把**入口**藏掉. -->
-        <el-dropdown-item command="guide">指南与反馈</el-dropdown-item>
         <el-dropdown-item v-if="loggedIn" divided command="profile">个人中心</el-dropdown-item>
         <el-dropdown-item v-if="loggedIn && isAdmin" command="settings">设置</el-dropdown-item>
+        <!-- 帮助类入口靠底、紧挨「退出登录」—— 账号操作归一组, 指南自己不抢第一条 -->
+        <el-dropdown-item command="guide">指南与反馈</el-dropdown-item>
         <el-dropdown-item v-if="loggedIn" command="logout">退出登录</el-dropdown-item>
         <el-dropdown-item v-else divided command="login">登录</el-dropdown-item>
       </el-dropdown-menu>
@@ -64,7 +65,9 @@ function roleText(r?: string) {
 }
 
 /**
- * 下拉里只留"身份 + 指南与反馈 + 设置 + 退出登录"四件事 (2026-10-25).
+ * 下拉里只留"身份 + 个人中心 + 设置 + 指南与反馈 + 退出登录" (2026-10-25).
+ * 顺序上指南紧挨「退出登录」上方 —— 账号操作 (个人中心/设置) 归一组,
+ * 帮助类入口靠底, 不抢第一条 (2026-12-09 调整).
  *
  * 删掉的两个都是**死路**, 点了只会弹一句话:
  *   · 「能力注册 (admin)」→ 只弹一句"这个功能以后才有", 什么都没发生
