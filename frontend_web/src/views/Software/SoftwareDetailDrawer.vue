@@ -144,15 +144,50 @@
             <button v-if="item.can_edit" class="mini-btn danger-ghost" @click="onDeleteVersion(v)">
               下架这版
             </button>
+            <!-- 版本多了只展开推荐/最新一版, 其余默认折叠 -->
+            <button v-if="canCollapse" class="mini-btn vr-toggle" @click="toggleVer(v.id)">
+              {{ isCollapsed(v.id) ? '展开说明' : '收起说明' }}
+            </button>
           </div>
-          <div class="vr-notes">{{ v.release_notes || '（这次没写更新说明）' }}</div>
-          <div class="vr-meta mono">
-            {{ v.author || '未知' }} · {{ shortDate(v.created_at) }}
-            <template v-if="v.sha256"> · sha256 {{ v.sha256.slice(0, 12) }}…</template>
-            <template v-if="v.download_count"> · 已下载 {{ v.download_count }} 次</template>
+          <template v-if="!isCollapsed(v.id)">
+            <div class="vr-notes">{{ v.release_notes || '（这次没写更新说明）' }}</div>
+            <div class="vr-meta mono">
+              {{ v.author || '未知' }} · {{ shortDate(v.created_at) }}
+              <template v-if="v.sha256"> · sha256 {{ v.sha256.slice(0, 12) }}…</template>
+              <template v-if="v.download_count"> · 已下载 {{ v.download_count }} 次</template>
+            </div>
+            <!-- ⚠️ 上传失败要把原因说出来 (后端记的 last_error) -->
+            <div v-if="v.status === 'failed'" class="vr-err">上传失败: {{ v.last_error || '未知原因' }}</div>
+          </template>
+        </div>
+      </section>
+
+      <!-- ===== 历史更新记录 (默认折叠) =====
+           数据来自审计流水: 覆盖更新会复用版本行、抹掉旧说明/旧包,
+           只看版本列表拼不出历史, 所以单独一条时间线. -->
+      <section v-if="history.length" class="sw-sec">
+        <div class="sec-h hist-hd" @click="historyOpen = !historyOpen">
+          <span class="sec-no">{{ secNos.history }}</span>历史更新记录
+          <span class="sec-tip">{{ history.length }} 条 · {{ historyOpen ? '收起' : '展开' }}</span>
+        </div>
+        <div v-show="historyOpen" class="hist-list">
+          <div v-for="h in history" :key="h.id" class="hist-row" :class="`ha-${h.action}`">
+            <div class="hist-line">
+              <span class="hist-act">{{ actionLabel(h.action) }}</span>
+              <span class="hist-comment">{{ h.comment }}</span>
+              <span class="hist-meta mono">{{ h.actor_name || '未知' }} · {{ shortDate(h.created_at) }}</span>
+            </div>
+            <div v-if="h.detail?.release_notes" class="hist-note">{{ h.detail.release_notes }}</div>
+            <div v-if="h.action === 'replace_version' && (h.detail?.old_sha256 || h.detail?.old_release_notes)"
+                 class="hist-old">
+              <div v-if="h.detail.old_sha256" class="hist-old-sha mono">
+                替换前 sha256 {{ String(h.detail.old_sha256).slice(0, 12) }}…
+              </div>
+              <div v-if="h.detail.old_release_notes" class="hist-old-note">
+                覆盖前说明：{{ h.detail.old_release_notes }}
+              </div>
+            </div>
           </div>
-          <!-- ⚠️ 上传失败要把原因说出来 (后端记的 last_error) -->
-          <div v-if="v.status === 'failed'" class="vr-err">上传失败: {{ v.last_error || '未知原因' }}</div>
         </div>
       </section>
 
@@ -215,9 +250,9 @@
 import { computed, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
-  deleteSoftwareVersion, downloadSoftware, getSoftware, purgeSoftware,
-  updateSoftwareVersion,
-  type SoftwareDetail, type SoftwareVersion,
+  deleteSoftwareVersion, downloadSoftware, getSoftware, getSoftwareHistory,
+  purgeSoftware, updateSoftwareVersion,
+  type SoftwareDetail, type SoftwareHistoryEvent, type SoftwareVersion,
 } from '@/api/software';
 import { errorDetail, errorStatus, httpErrorText } from '@/utils/httpError';
 import { fmtDate } from '@/utils/format';
@@ -262,6 +297,57 @@ const loading = ref(false);
  */
 const loadError = ref('');
 
+/** 历史更新记录 (审计流水) —— 默认折叠 */
+const history = ref<SoftwareHistoryEvent[]>([]);
+const historyOpen = ref(false);
+
+/**
+ * 版本行折叠 —— 版本 >= 3 时只展开推荐版和最新一版, 其余默认收起.
+ * ⚠️ 版本少时不折叠: 那点内容折叠反而让人以为历史丢了.
+ */
+const collapsedVer = ref<Set<number>>(new Set());
+const canCollapse = computed(() => versions.value.length >= 3);
+function isCollapsed(id: number): boolean {
+  return canCollapse.value && collapsedVer.value.has(id);
+}
+function toggleVer(id: number) {
+  const s = new Set(collapsedVer.value);
+  if (s.has(id)) s.delete(id);
+  else s.add(id);
+  collapsedVer.value = s;
+}
+function resetCollapse() {
+  const s = new Set<number>();
+  if (versions.value.length >= 3) {
+    versions.value.forEach((v, i) => {
+      if (i !== 0 && !v.is_default) s.add(v.id);
+    });
+  }
+  collapsedVer.value = s;
+}
+
+const ACTION_LABEL: Record<string, string> = {
+  create: '新建', new_version: '发布版本', replace_version: '覆盖更新',
+  upload: '文件上传', update_version: '改版本信息', update: '改软件信息',
+  delete_version: '下架版本', delete: '删除', purge: '彻底下架',
+};
+function actionLabel(a: string): string {
+  return ACTION_LABEL[a] || a;
+}
+
+async function loadHistory() {
+  const c = props.code;
+  if (!c) return;
+  try {
+    const rows = await getSoftwareHistory(c);
+    // 抽屉常驻, 快速切换软件时旧请求可能晚到 —— 对不上就丢弃
+    if (props.code === c) history.value = rows;
+  } catch {
+    // 非关键数据: 拉不到就不显示这个区块, 不影响详情本身
+    if (props.code === c) history.value = [];
+  }
+}
+
 /**
  * **固定**下载链接 (2026-11-03 · 第二十二轮).
  *
@@ -302,6 +388,7 @@ const secNos = computed(() => {
   if (it?.install_steps) out.install = take();
   if (it?.caveats) out.caveats = take();
   out.versions = take();          // 版本历史总是显示
+  if (history.value.length) out.history = take();   // 历史更新记录 (有流水才占号)
   if (fixedUrl.value) out.fixed = take();   // 固定下载链接 (2026-11-03)
   if (it?.tags?.length || it?.keywords?.length) out.tags = take();
   return out;
@@ -362,10 +449,15 @@ async function load() {
   //    还是 A 的 —— 用户以为在看 B, 点下载下到的却是 A 的包 (下错包).
   item.value = null;
   versions.value = [];
+  history.value = [];
+  historyOpen.value = false;
   try {
     const d = await getSoftware(props.code);
     item.value = d;
     versions.value = d.versions || [];
+    resetCollapse();
+    // 流水独立拉 —— 菜单/版本列表不该等它 (失败也只是少显示一块)
+    void loadHistory();
   } catch (e: any) {
     // ⚠️ 404 = 这个条目**已经不在了** (刚被下架 / 被删) —— 静默关掉抽屉.
     //    以前这里一律弹红错, 用户看到的是"下架成功" + 紧接着一条
@@ -673,6 +765,36 @@ function statusLabel(s: string): string {
 .vr-notes { font-size: 12.5px; color: var(--ink-700); line-height: 1.6; white-space: pre-wrap; }
 .vr-meta { font-size: 10px; color: var(--ink-500); }
 .vr-err { font-size: 11px; color: var(--err); }
+/* 版本多时折叠说明 —— 跟在「下架这版」后面, 不给它抢注意力 */
+.vr-toggle { font-size: 10.5px; }
+
+/* ===== 历史更新记录 (2026-12-09) —— 默认折叠的审计时间线 ===== */
+.hist-hd { cursor: pointer; user-select: none; }
+.hist-list { display: flex; flex-direction: column; gap: 6px; }
+.hist-row {
+  border-left: 3px solid var(--border);
+  padding: 5px 0 5px 10px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.hist-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.hist-act {
+  flex-shrink: 0; padding: 1px 7px; border-radius: var(--radius-pill);
+  font-size: 10.5px; font-weight: 700;
+  background: var(--surface-sunken); color: var(--ink-600, #6b7280);
+}
+.hist-row.ha-create .hist-act,
+.hist-row.ha-new_version .hist-act { background: rgba(16, 185, 129, 0.12); color: var(--ok); }
+.hist-row.ha-replace_version .hist-act,
+.hist-row.ha-upload .hist-act { background: rgba(59, 130, 246, 0.12); color: var(--primary); }
+.hist-row.ha-delete .hist-act,
+.hist-row.ha-delete_version .hist-act,
+.hist-row.ha-purge .hist-act { background: rgba(239, 68, 68, 0.10); color: var(--err); }
+.hist-comment { color: var(--ink-700); word-break: break-word; }
+.hist-meta { margin-left: auto; font-size: 10px; color: var(--ink-500); white-space: nowrap; }
+.hist-note { font-size: 12px; color: var(--ink-700); line-height: 1.55; white-space: pre-wrap; }
+.hist-old { font-size: 10.5px; color: var(--ink-500); display: flex; flex-direction: column; gap: 2px; }
+.hist-old-sha { word-break: break-all; }
+.hist-old-note { white-space: pre-wrap; }
 
 .empty { font-size: 12px; color: var(--ink-500); }
 

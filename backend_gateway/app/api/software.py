@@ -50,6 +50,7 @@ from app.schemas.software import (
     SoftwareDeleteOut,
     SoftwareDetailOut,
     SoftwareDownloadTicketOut,
+    SoftwareHistoryEventOut,
     SoftwareListOut,
     SoftwareOut,
     SoftwareUpdateIn,
@@ -949,6 +950,35 @@ async def get_software(code: str, user: User = Depends(get_current_user)) -> Sof
     return out
 
 
+@router.get("/{code}/history", response_model=list[SoftwareHistoryEventOut])
+async def get_software_history(
+    code: str, user: User = Depends(get_current_user)
+) -> list[SoftwareHistoryEventOut]:
+    """变更流水 —— 发布/覆盖/改说明/下架的时间线 (详情页「历史更新记录」).
+
+    ⚠️ 为什么不拿版本表拼: 覆盖更新复用版本行, 旧说明/sha256/旧包当场被清,
+       版本表只剩"现在", 历史只能从审计流水里还原.
+    """
+    async with AsyncSessionLocal() as session:
+        item = (
+            await session.execute(select(SoftwareItem).where(SoftwareItem.code == code))
+        ).scalar_one_or_none()
+        if item is None or item.deleted_at is not None:
+            raise HTTPException(status_code=404, detail=f"软件 {code} 不存在")
+        can_edit = _is_admin(user) or _is_author(item, user)
+        if item.publish_status != "published" and not can_edit:
+            raise HTTPException(status_code=404, detail=f"软件 {code} 不存在")
+        rows = (
+            await session.execute(
+                select(AssetAudit)
+                .where(AssetAudit.code == f"sw:{code}")
+                .order_by(AssetAudit.created_at.desc(), AssetAudit.id.desc())
+                .limit(100)
+            )
+        ).scalars().all()
+    return [SoftwareHistoryEventOut.model_validate(r) for r in rows]
+
+
 # ---------- 写 ----------
 
 
@@ -1193,7 +1223,12 @@ async def _create_version_locked(
             # ===== 覆盖: **复用目标版本行** =====
             # ⚠️ 不删行 (删了行 + 文件没传成功 = 版本凭空消失) —— 只重置字段,
             #    让它回到 "awaiting_file", 等 PUT /{code}/file 把新文件传上来.
+            # ⚠️ 旧说明/旧 sha256/旧大小在重置前留一份 —— 写进审计流水,
+            #    否则覆盖后「历史更新记录」只剩新说明, 旧版信息彻底追不回来.
             old_version = target.version
+            prev_notes = target.release_notes
+            prev_sha256 = target.sha256
+            prev_size = target.file_size
             target.version = version
             target.release_notes = payload.release_notes
             target.variant = payload.variant.strip()[:32]
@@ -1269,6 +1304,16 @@ async def _create_version_locked(
                 "version": version,
                 "replaced_version": replace_version or None,
                 "release_notes": payload.release_notes,
+                # 覆盖事件额外留旧值 —— 历史记录里要能对比"换掉了什么"
+                **(
+                    {
+                        "old_release_notes": prev_notes,
+                        "old_sha256": prev_sha256,
+                        "old_file_size": prev_size,
+                    }
+                    if target is not None
+                    else {}
+                ),
             },
         )
         await session.commit()

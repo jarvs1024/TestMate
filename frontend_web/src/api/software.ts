@@ -200,6 +200,27 @@ export async function getSoftware(code: string): Promise<SoftwareDetail> {
   return apiGet<SoftwareDetail>(`/software/${encodeURIComponent(code)}`);
 }
 
+/** 软件变更流水的一条 —— 详情页「历史更新记录」用它 */
+export interface SoftwareHistoryEvent {
+  id: number;
+  /** create / new_version / replace_version / upload / update_version / update / delete_version / delete / purge */
+  action: string;
+  actor_name: string;
+  comment: string;
+  /** 结构随 action 变化; 覆盖事件带 old_release_notes / old_sha256 / old_file_size */
+  detail: Record<string, any>;
+  created_at: string | null;
+}
+
+/**
+ * 历史更新记录 —— 发布/覆盖/改说明/下架的时间线.
+ *
+ * ⚠️ 来源是审计流水而不是版本表: 覆盖更新会复用版本行, 旧说明/旧包当场被清.
+ */
+export async function getSoftwareHistory(code: string): Promise<SoftwareHistoryEvent[]> {
+  return apiGet<SoftwareHistoryEvent[]>(`/software/${encodeURIComponent(code)}/history`);
+}
+
 /** 管理员的「检查路径」—— 换存储根目录后, 看看缺哪些文件 */
 export async function checkSoftwarePath(): Promise<{
   root: string; exists: boolean; writable: boolean;

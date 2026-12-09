@@ -224,6 +224,24 @@ class SoftwareVersionUpdateIn(BaseModel):
     is_default: bool | None = None
 
 
+class SoftwareHistoryEventOut(UTCModel):
+    """软件变更流水的一条 —— 详情页「历史更新记录」用它.
+
+    ⚠️ 数据来自 asset_audits (`sw:<code>`), 不是版本表:
+       覆盖更新会复用版本行、抹掉旧说明/旧 sha256/旧包, 只看版本行拼不出历史.
+    """
+
+    id: int
+    action: str
+    actor_name: str = ""
+    comment: str = ""
+    detail: dict[str, Any] = {}
+    created_at: datetime | None = None
+
+    class Config:
+        from_attributes = True
+
+
 class SoftwareUploadOut(BaseModel):
     """传完文件后的回执."""
 
