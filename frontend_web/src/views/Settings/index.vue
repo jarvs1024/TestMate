@@ -521,6 +521,7 @@ import SettingRow from './components/SettingRow.vue';
 import UserManage from './components/UserManage.vue';
 import KbSpaces from './components/KbSpaces.vue';
 import GuideFeedbackPanel from './components/GuideFeedbackPanel.vue';
+import { listGuideFeedback } from '@/api/feedback';
 import { useUserStore } from '@/stores/user';
 import { errorDetail, errorStatus, httpErrorText } from '@/utils/httpError';
 import { parseApiTime } from '@/utils/format';
@@ -588,6 +589,17 @@ const activeSub2 = ref<string>('sec-asset-ext');
 const feedbackPending = ref<number | undefined>(undefined);
 function onFeedbackLoaded(p: { total: number; pending: number }) {
   feedbackPending.value = p.pending;
+}
+// 进设置页就先取一次待处理数 —— 不能等管理员点开"指南反馈"才显示角标,
+// 否则新反馈没人知道. 失败无所谓 (角标不是关键路径), 不弹错.
+async function loadFeedbackPending() {
+  if (!isAdmin.value) return;
+  try {
+    const page = await listGuideFeedback({ status: 'new', limit: 1 });
+    feedbackPending.value = page.pending;
+  } catch {
+    /* 目录角标取不到就不显示 */
+  }
 }
 
 // ===== 按 category 拆分 (后端 schema 是单一来源) =====
@@ -1065,6 +1077,7 @@ onMounted(() => {
   load();
   // 管理员进设置页就把账号列表拉好 (目录上的数字要显示)
   if (isAdmin.value) loadUsers();
+  loadFeedbackPending();
 });
 </script>
 
