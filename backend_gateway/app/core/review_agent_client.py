@@ -8,6 +8,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -97,6 +99,33 @@ class ReviewAgentHTTPError(RuntimeError):
     def __init__(self, message: str, status_code: int):
         super().__init__(message)
         self.status_code = status_code
+
+
+# ===== 聚合结果短 TTL 缓存 (单飞) =====
+# 看板每 30s 轮询一轮, 其中 per_rule_stats / list_mrs 会向上游 fan-out
+# 几百次请求 (全量 MR × suggestions / detail+stats). ReviewAgent 是单事件循环,
+# handler 里又是同步 SQLite —— 多个标签页/多人同时看板时, 同一份聚合被重复
+# 计算会拖慢所有上游请求, 时间线抽屉的 4 个轻量请求也跟着超时 (表现为抽屉空白).
+# 短 TTL + 按 key 单飞: 并发重复请求合并成一次上游调用, 单标签页 30s 轮询
+# (TTL < 30s) 仍能拿到新数据.
+_MRS_TTL = 15.0
+_RULES_TTL = 60.0
+_CACHE: dict[str, tuple[float, Any]] = {}
+_CACHE_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+async def _cached(key: str, ttl: float, factory: Callable[[], Awaitable[Any]]) -> Any:
+    hit = _CACHE.get(key)
+    if hit and time.monotonic() - hit[0] < ttl:
+        return hit[1]
+    lock = _CACHE_LOCKS.setdefault(key, asyncio.Lock())
+    async with lock:
+        hit = _CACHE.get(key)
+        if hit and time.monotonic() - hit[0] < ttl:
+            return hit[1]
+        val = await factory()
+        _CACHE[key] = (time.monotonic(), val)
+        return val
 
 
 async def _post(path: str, payload: dict[str, Any]) -> Any:
@@ -392,6 +421,15 @@ async def _get_all_mrs(page_size: int = 500, max_pages: int = 20) -> list[dict]:
 
 
 async def per_rule_stats(since: str | None = None) -> list[dict]:
+    """聚合真正的 rule_keys (60s 缓存: 全量 MR × suggestions 的 fan-out 太重)."""
+    return await _cached(
+        f"rules:{since or ''}",
+        _RULES_TTL,
+        lambda: _per_rule_stats_uncached(since),
+    )
+
+
+async def _per_rule_stats_uncached(since: str | None = None) -> list[dict]:
     """聚合真正的 rule_keys.
 
     ReviewAgent /metrics/rules 端点实际返回的 rule_key 是 severity
@@ -520,8 +558,23 @@ async def list_mrs(
 
     并发 (sem=8) 给每条 MR 拉 /mr/{}/+ /stats 补全 last_run/suggestion_counts.
     单条 MR 拉取失败不阻断列表.
+
+    ⚠️ 聚合结果按抓取窗口走 15s 缓存 (见 _cached) —— 否则看板每次分页/多标签页
+    轮询都会把同一个 limit=200 的全量 fan-out 重算一遍, 拖慢 ReviewAgent.
     """
-    params: dict[str, Any] = {"limit": max(limit + offset, 50)}
+    n = max(limit + offset, 50)
+    key = f"mrs:{n}:{project_id}:{state or ''}:{since or ''}"
+    rows = await _cached(
+        key, _MRS_TTL,
+        lambda: _list_mrs_uncached(n, project_id, state, since),
+    )
+    return rows[offset:offset + limit]
+
+
+async def _list_mrs_uncached(
+    n: int, project_id: int | None, state: str | None, since: str | None,
+) -> list[dict]:
+    params: dict[str, Any] = {"limit": n}
     if project_id is not None:
         params["project_id"] = project_id
     if state:
@@ -589,7 +642,7 @@ async def list_mrs(
 
     await asyncio.gather(*[bounded(r) for r in rows])
     rows.sort(key=_mr_sort_key)
-    return rows[offset:offset + limit]
+    return rows
 
 
 # ===== V2 视图 TimelineResp 字段映射 =====
@@ -711,12 +764,20 @@ async def mr_timeline(project_id: int, mr_id: int) -> dict:
       - /mr/{pid}/{iid}/runs         → 全部运行
       - /mr/{pid}/{iid}/timeline     → 原始 events
     单端点失败不阻断, 拉不到的字段留空.
+
+    ⚠️ 但 **mr detail 拿不到 = 整体失败**, 抛 RuntimeError (API 层 502).
+       以前这里把失败吞成 200 空壳 (mr=None + 空列表), 前端看板 15s 轮询
+       会把空壳当成新数据覆盖掉已显示的时间线 —— 用户看到的正是
+       "信息只能维持一会, 再后就空白了".
     """
     base_tl = f"/mr/{project_id}/{mr_id}"
+    errors: list[str] = []
+
     async def _safe(path: str) -> Any:
         try:
             return await _get(path) or {}
-        except Exception:
+        except Exception as e:  # noqa: BLE001 — 单端点失败不阻断, 但必须记下来
+            errors.append(f"{path}: {type(e).__name__}: {e}")
             return {}
 
     detail_res, sugs_res, runs_res, tl_res = await asyncio.gather(
@@ -728,7 +789,17 @@ async def mr_timeline(project_id: int, mr_id: int) -> dict:
 
     # mr
     mr_raw = detail_res.get("mr") or {}
-    mr_row = _map_mr_row(mr_raw) if mr_raw else None
+    if not mr_raw:
+        raise RuntimeError(
+            f"review-agent 时间线获取失败 (!{mr_id}): 上游无有效响应; "
+            + (" | ".join(errors[:2]) or "detail 返回空")
+        )
+    if errors:
+        logger.warning(
+            "mr_timeline 部分端点失败 (!%s/%s): %s",
+            project_id, mr_id, " | ".join(errors),
+        )
+    mr_row = _map_mr_row(mr_raw)
 
     # suggestions
     sug_items = sugs_res.get("suggestions") if isinstance(sugs_res, dict) else (sugs_res or [])

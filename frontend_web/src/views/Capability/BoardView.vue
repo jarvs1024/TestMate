@@ -1408,8 +1408,14 @@ async function openTimeline(m: MrRow) {
   timeline.value = null;
   tlOpen.value = true;
   try {
-    const t = await getTimeline(m.project_id, m.mr_id);
+    const t = await getTimeline(m.project_id, m.mr_id, { silent: true });
     if (seq !== _tlReqSeq) return;   // 期间用户又开了别的 MR —— 这次响应作废
+    if (!t?.mr) {
+      // 空壳 (mr=null) 不是这个 MR 的真实数据 —— 当失败处理, 别让抽屉停在空白
+      ElMessage.error('时间线加载失败: 后端暂时无响应，请稍后重试');
+      tlOpen.value = false;
+      return;
+    }
     timeline.value = t;
   } catch (e: any) {
     if (seq !== _tlReqSeq) return;
@@ -1428,9 +1434,11 @@ async function refreshTimeline() {
   if (!tlOpen.value || !_tlCurrent) return;
   const seq = _tlReqSeq;
   try {
-    const t = await getTimeline(_tlCurrent.pid, _tlCurrent.mid);
+    const t = await getTimeline(_tlCurrent.pid, _tlCurrent.mid, { silent: true });
     if (seq !== _tlReqSeq) return;   // 期间切了 MR / 关了抽屉 —— 旧数据别写进去
-    timeline.value = t;
+    // ⚠️ 只接受完整数据: 没有 mr 的响应 (上游失败时的空壳) 直接丢弃 ——
+    //    覆盖上去会把已经显示的时间线擦成空白 ("信息只能维持一会" 的那条路径).
+    if (t?.mr) timeline.value = t;
   } catch { /* 静默: 网络抖动不打扰用户, 下次 tick 再试 */ }
   scheduleNextTlTick();   // 不论成败都排下一次, 避免一次失败就停轮询
 }
